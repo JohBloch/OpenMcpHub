@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+name: mcphub
+metadata:
+  template: mcphub@0.0.1-beta
+
+# Terraform infrastructure
+infra:
+  provider: terraform
+  path: ./infra
+
+services:
+  backend:
+    project: ./backend
+    language: python
+    host: appservice
+    hooks:
+      prerestore:
+        shell: pwsh
+        run: |
+          # Install Python dependencies
+          pip install -r requirements.txt
+      predeploy:
+        shell: pwsh
+        run: |
+          # Run database migrations
+          python -m alembic upgrade head || echo "Database migration failed, continuing..."
+  frontend:
+    project: ./frontend
+    language: js
+    host: appservice
+    hooks:
+      prerestore:
+        shell: pwsh
+        run: |
+          # Install Node.js dependencies and Angular CLI
+          npm install
+          npm install -g @angular/cli@16
+      predeploy:
+        shell: pwsh
+        run: |
+          # Build the Angular application for production
+          ng build --configuration production

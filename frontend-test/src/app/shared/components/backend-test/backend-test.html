@@ -1,0 +1,73 @@
+<div class="backend-test-container">
+  <h2>🚀 MCPHub Backend Integration Test</h2>
+  
+  <div class="loading" *ngIf="isLoading">
+    <p>{{ currentTest }}</p>
+    <div class="spinner"></div>
+  </div>
+
+  <div class="test-results" *ngIf="!isLoading">
+    <div class="test-section">
+      <h3>Backend Health Check</h3>
+      <div class="test-result" [class.success]="testResults.health?.success" [class.error]="!testResults.health?.success">
+        <span class="status">{{ testResults.health?.success ? '✅' : '❌' }}</span>
+        <span class="endpoint">GET /health</span>
+        <button (click)="retryTest('health')" *ngIf="!testResults.health?.success">Retry</button>
+      </div>
+      <pre *ngIf="testResults.health?.data">{{ testResults.health.data | json }}</pre>
+      <div class="error" *ngIf="testResults.health?.error">{{ testResults.health.error }}</div>
+    </div>
+
+    <div class="test-section">
+      <h3>MCP Servers Endpoint</h3>
+      <div class="test-result" [class.success]="testResults.servers?.success" [class.error]="!testResults.servers?.success">
+        <span class="status">{{ testResults.servers?.success ? '✅' : '❌' }}</span>
+        <span class="endpoint">GET /api/v1/servers</span>
+        <span class="count" *ngIf="testResults.servers?.success">({{ testResults.servers.count }} servers)</span>
+        <button (click)="retryTest('servers')" *ngIf="!testResults.servers?.success">Retry</button>
+      </div>
+      <pre *ngIf="testResults.servers?.data && testResults.servers.data.length > 0">{{ testResults.servers.data | json }}</pre>
+      <div class="info" *ngIf="testResults.servers?.success && testResults.servers.count === 0">No servers configured yet</div>
+      <div class="error" *ngIf="testResults.servers?.error">{{ testResults.servers.error }}</div>
+    </div>
+
+    <div class="test-section">
+      <h3>Official Servers Registry</h3>
+      <div class="test-result" [class.success]="testResults.officialServers?.success" [class.error]="!testResults.officialServers?.success">
+        <span class="status">{{ testResults.officialServers?.success ? '✅' : '❌' }}</span>
+        <span class="endpoint">GET /api/v1/official-servers/registry</span>
+        <span class="count" *ngIf="testResults.officialServers?.success">
+          ({{ testResults.officialServers.serverCount }} servers, {{ testResults.officialServers.categoryCount }} categories)
+        </span>
+        <button (click)="retryTest('officialServers')" *ngIf="!testResults.officialServers?.success">Retry</button>
+      </div>
+      <div class="registry-info" *ngIf="testResults.officialServers?.data">
+        <p><strong>Version:</strong> {{ testResults.officialServers.data.version }}</p>
+        <p><strong>Last Updated:</strong> {{ testResults.officialServers.data.last_updated | date }}</p>
+        <div class="categories" *ngIf="testResults.officialServers.data.categories">
+          <h4>Categories:</h4>
+          <ul>
+            <li *ngFor="let category of testResults.officialServers.data.categories">
+              {{ category.name }} ({{ category.count || 0 }})
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="error" *ngIf="testResults.officialServers?.error">{{ testResults.officialServers.error }}</div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button (click)="runAllTests()" [disabled]="isLoading">
+      {{ isLoading ? 'Testing...' : 'Run All Tests Again' }}
+    </button>
+  </div>
+
+  <div class="instructions">
+    <h3>🛠️ Manual Testing</h3>
+    <p>Open browser console and try these commands:</p>
+    <code>fetch('/api/v1/health').then(r=>r.json()).then(console.log)</code><br>
+    <code>fetch('/api/v1/servers').then(r=>r.json()).then(console.log)</code><br>
+    <code>fetch('/api/v1/official-servers/registry').then(r=>r.json()).then(console.log)</code>
+  </div>
+</div>

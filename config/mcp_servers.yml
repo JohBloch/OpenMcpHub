@@ -1,0 +1,154 @@
+# MCP Server Configuration File
+# This file defines the available MCP servers that the MCPHub can manage
+
+servers:
+  # Official Servers
+  confluent-kafka:
+    name: "Confluent Kafka MCP Server"
+    type: "kafka"
+    repository: "https://github.com/confluentinc/mcp-confluent"
+    description: "Official Confluent MCP server for Kafka and Confluent Cloud REST APIs"
+    category: "messaging"
+    status: "official"
+    installation:
+      method: "npm"
+      package: "@confluentinc/mcp-confluent"
+    configuration:
+      required_env:
+        - CONFLUENT_CLOUD_API_KEY
+        - CONFLUENT_CLOUD_API_SECRET
+        - KAFKA_BOOTSTRAP_SERVERS
+      optional_env:
+        - KAFKA_SECURITY_PROTOCOL
+        - KAFKA_SASL_MECHANISM
+    capabilities:
+      - "kafka_cluster_management"
+      - "topic_management"
+      - "consumer_group_management"
+      - "confluent_cloud_api"
+
+  # File System Server (from official repository)
+  filesystem:
+    name: "File System MCP Server"
+    type: "filesystem"
+    repository: "https://github.com/modelcontextprotocol/servers"
+    description: "Secure file system access with configurable allowed directories"
+    category: "filesystem"
+    status: "official"
+    installation:
+      method: "npm"
+      package: "@modelcontextprotocol/server-filesystem"
+    configuration:
+      required_args:
+        - allowed_directories
+    capabilities:
+      - "file_read"
+      - "file_write"
+      - "directory_listing"
+      - "file_search"
+
+  # Database Servers
+  sqlite:
+    name: "SQLite MCP Server"
+    type: "database"
+    repository: "https://github.com/modelcontextprotocol/servers"
+    description: "SQLite database interaction and business intelligence"
+    category: "database"
+    status: "official"
+    installation:
+      method: "npm"
+      package: "@modelcontextprotocol/server-sqlite"
+    configuration:
+      required_args:
+        - database_path
+    capabilities:
+      - "sql_query"
+      - "schema_inspection"
+      - "data_analysis"
+
+  # Atlassian Confluence (Official)
+  atlassian-confluence:
+    name: "Atlassian Confluence MCP Server"
+    type: "knowledge"
+    repository: "https://www.atlassian.com/platform/remote-mcp-server"
+    description: "Official Atlassian server for Confluence pages and Jira integration"
+    category: "knowledge_management"
+    status: "official"
+    installation:
+      method: "remote"
+      endpoint: "https://api.atlassian.com/mcp"
+    configuration:
+      required_env:
+        - ATLASSIAN_API_TOKEN
+        - ATLASSIAN_DOMAIN
+        - ATLASSIAN_EMAIL
+    capabilities:
+      - "confluence_search"
+      - "page_management"
+      - "jira_integration"
+
+  # Community Servers
+  postgres:
+    name: "PostgreSQL MCP Server"
+    type: "database"
+    repository: "https://github.com/mcp-postgres/postgres-mcp-server"
+    description: "PostgreSQL database server with advanced query capabilities"
+    category: "database"
+    status: "community"
+    installation:
+      method: "npm"
+      package: "postgres-mcp-server"
+    configuration:
+      required_env:
+        - POSTGRES_CONNECTION_STRING
+    capabilities:
+      - "sql_query"
+      - "schema_management"
+      - "transaction_support"
+
+# Default MCP server configurations for development
+default_servers:
+  - name: "filesystem"
+    config:
+      allowed_directories: ["./data/files", "./uploads"]
+  
+  - name: "sqlite"
+    config:
+      database_path: "./data/mcphub.db"
+
+  - name: "confluent-kafka"
+    config:
+      bootstrap_servers: "localhost:9092"
+      security_protocol: "PLAINTEXT"
+
+# Server categories for UI organization
+categories:
+  messaging:
+    display_name: "Messaging & Streaming"
+    description: "Kafka, RabbitMQ, and other message brokers"
+    icon: "message-square"
+  
+  database:
+    display_name: "Databases"
+    description: "SQL and NoSQL database connections"
+    icon: "database"
+  
+  filesystem:
+    display_name: "File Systems"
+    description: "Local and remote file system access"
+    icon: "folder"
+  
+  knowledge_management:
+    display_name: "Knowledge Management"
+    description: "Wikis, documentation, and knowledge bases"
+    icon: "book-open"
+  
+  api:
+    display_name: "APIs & Services"
+    description: "REST APIs, webhooks, and external services"
+    icon: "link"
+  
+  monitoring:
+    display_name: "Monitoring & Observability"
+    description: "Metrics, logs, and application monitoring"
+    icon: "activity"

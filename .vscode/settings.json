@@ -1,0 +1,15 @@
+{
+  "sqltools.connections": [
+    {
+      "name": "mcphub-local",
+      "driver": "MariaDB",
+      "previewLimit": 50,
+      "server": "127.0.0.1",
+      "port": 3306,
+      "database": "mcphub",
+      "username": "mcphub_user",
+      "password": "mcphub_password"
+    }
+  ],
+  "sqltools.useNodeRuntime": true
+}
