@@ -23,7 +23,7 @@ describe('KafkaProducerComponent', () => {
     spyOn(comp.sendMessage, 'emit');
     comp.form.patchValue({ topic: 'a', value: 'hello' });
     fixture.detectChanges();
-    const btn = fixture.debugElement.query(By.css('button.mat-raised-button'))?.nativeElement as HTMLButtonElement;
+  const btn = fixture.debugElement.query(By.css('button[mat-raised-button]'))?.nativeElement as HTMLButtonElement;
     btn.click();
     expect(comp.sendMessage.emit).toHaveBeenCalled();
   });

@@ -22,7 +22,7 @@ describe('KafkaTopicsPanelComponent', () => {
     spyOn(comp.createTopic, 'emit');
     comp.form.patchValue({ name: 'test-topic', partitions: 1, replication_factor: 1 });
     fixture.detectChanges();
-    const createBtn = fixture.debugElement.query(By.css('button.mat-raised-button'))?.nativeElement as HTMLButtonElement;
+  const createBtn = fixture.debugElement.query(By.css('.create-form button[mat-raised-button]'))?.nativeElement as HTMLButtonElement;
     createBtn.click();
     expect(comp.createTopic.emit).toHaveBeenCalled();
   });
