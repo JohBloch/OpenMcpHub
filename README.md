@@ -55,6 +55,8 @@ OpenMcpHub/
 └── azure.yaml                 # Azure Developer CLI
 ```
 
+> Community & governance: Se også [CONTRIBUTING](CONTRIBUTING.md), [CODE_OF_CONDUCT](CODE_OF_CONDUCT.md) og [SECURITY](SECURITY.md)
+
 ## 🛠️ Lokal Udvikling
 
 ### 🚀 Quick Start (Anbefalet)
