@@ -11,7 +11,7 @@
       <h3>Backend Health Check</h3>
       <div class="test-result" [class.success]="testResults.health?.success" [class.error]="!testResults.health?.success">
         <span class="status">{{ testResults.health?.success ? '✅' : '❌' }}</span>
-        <span class="endpoint">GET /health</span>
+  <span class="endpoint">GET /api/v1/health</span>
         <button (click)="retryTest('health')" *ngIf="!testResults.health?.success">Retry</button>
       </div>
       <pre *ngIf="testResults.health?.data">{{ testResults.health.data | json }}</pre>

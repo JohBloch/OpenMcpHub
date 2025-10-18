@@ -223,6 +223,14 @@ class McpServerService:
                     healthy = await self._check_confluence_server_health(server)
                 elif server.server_type == McpServerType.API.value:
                     healthy = await self._check_api_server_health(server)
+                elif server.server_type == McpServerType.CUSTOM.value:
+                    # Allow custom servers to opt-out of health checks via configuration
+                    cfg = server.configuration or {}
+                    # Default to skipping health check to avoid false negatives for stdio/proc-based MCP servers
+                    if cfg.get('skip_health_check', True):
+                        healthy = True
+                    else:
+                        healthy = False
                 else:
                     healthy = False
                 

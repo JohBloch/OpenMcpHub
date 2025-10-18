@@ -47,12 +47,13 @@ try {
 
 # Start backend services
 Write-Host "🐳 Starting Docker Compose services..." -ForegroundColor Cyan
-docker-compose up -d
+docker compose up -d
 
 # Wait for services to be ready
 $services = @{
     "MariaDB Database" = 3306
-    "Redis Cache" = 6379
+    # Redis is mapped to host port 6380 (container port 6379)
+    "Redis Cache" = 6380
     "Kafka KRaft" = 9092
     "FastAPI Backend" = 8000
     "Prometheus" = 9090
@@ -67,7 +68,7 @@ foreach ($service in $services.GetEnumerator()) {
 }
 
 if (-not $allReady) {
-    Write-Host "❌ Some services failed to start. Check logs with: docker-compose logs" -ForegroundColor Red
+    Write-Host "❌ Some services failed to start. Check logs with: docker compose logs" -ForegroundColor Red
     exit 1
 }
 
@@ -77,7 +78,7 @@ Write-Host "🧪 Testing Backend API..." -ForegroundColor Cyan
 try {
     # Test health endpoint
     $health = Invoke-RestMethod -Uri "http://localhost:8000/health" -TimeoutSec 10
-    if ($health.status -eq "healthy") {
+    if ($health.status -eq "ok") {
         Write-Host "✅ Health check passed" -ForegroundColor Green
     } else {
         Write-Host "⚠️ Health check shows: $($health.status)" -ForegroundColor Yellow
@@ -89,7 +90,9 @@ try {
 try {
     # Test official servers registry
     $registry = Invoke-RestMethod -Uri "http://localhost:8000/api/v1/official-servers/registry" -TimeoutSec 10
-    $serverCount = $registry.official_servers.Count
+    $serverCount = 0
+    if ($registry.official_servers) { $serverCount = $registry.official_servers.PSObject.Properties.Count }
+    if ($registry.community_servers) { $serverCount += $registry.community_servers.PSObject.Properties.Count }
     Write-Host "✅ Official servers registry loaded ($serverCount servers)" -ForegroundColor Green
 } catch {
     Write-Host "❌ Official servers registry failed: $($_.Exception.Message)" -ForegroundColor Red
@@ -125,7 +128,7 @@ Write-Host "Invoke-RestMethod -Uri 'http://localhost:8000/api/v1/official-server
 Write-Host "`n# Test Kafka topics" -ForegroundColor Gray
 Write-Host "docker exec kafka kafka-topics --bootstrap-server localhost:9092 --list" -ForegroundColor Gray
 Write-Host "`n# View logs" -ForegroundColor Gray
-Write-Host "docker-compose logs -f backend" -ForegroundColor Gray
+Write-Host "docker compose logs -f backend" -ForegroundColor Gray
 
 Write-Host "`n🎉 OpenMcpHub test environment is ready!" -ForegroundColor Green
 Write-Host "📖 See LOKAL_TEST_GUIDE.md for detailed testing scenarios" -ForegroundColor Cyan

@@ -1,5 +1,9 @@
 # MCPHub - MCP Server Management Platform
 
+![CI Backend](https://github.com/JohBloch/OpenMcpHub/actions/workflows/backend-ci.yml/badge.svg)
+![CI Frontend](https://github.com/JohBloch/OpenMcpHub/actions/workflows/frontend-ci.yml/badge.svg)
+![CodeQL](https://github.com/JohBloch/OpenMcpHub/actions/workflows/codeql.yml/badge.svg)
+
 En moderne, type-sikker platform til håndtering af Multiple Choice Protocol (MCP) servere bygget med **FastAPI** og **SQLModel**.
 
 ## 🚀 Funktioner
@@ -374,12 +378,13 @@ Access Grafana: http://localhost:3001 (admin/admin)
 ```powershell
 cd backend
 
-# Run tests
-pytest
-
-# Run with coverage
-pytest --cov=app tests/
+# Run tests with coverage
+pytest --cov=. --cov-report=term-missing
 ```
+
+### Coverage
+- CI publicerer coverage-artifacts for både backend (pytest-cov) og frontend (Karma) i workflow runs.
+- Overvej Codecov for badges og historik, hvis ønsket.
 
 ### API Testing
 ```powershell

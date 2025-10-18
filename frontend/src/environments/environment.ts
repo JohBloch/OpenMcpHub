@@ -2,6 +2,7 @@ export const environment = {
   production: false,
   apiUrl: 'http://localhost:8000/api/v1',
   version: '2.0.0',
+  devMockAdmin: false,
   msalConfig: {
     auth: {
       clientId: 'your-azure-ad-client-id', // Replace with your Azure AD app registration client ID

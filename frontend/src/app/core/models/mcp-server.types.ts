@@ -59,7 +59,7 @@ export interface OfficialServer {
   category: string;
   status: 'official' | 'community';  // Updated: official or community
   installation: {
-    method: 'npm' | 'remote' | 'docker';
+    method: 'npm' | 'remote' | 'docker' | 'manual';
     package?: string;  // Optional since not all servers have packages
     endpoint?: string; // NEW: For remote servers
   };

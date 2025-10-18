@@ -34,7 +34,7 @@ import { AuthService } from '../../core/auth/auth.service';
         <mat-card-content>
           <mat-tab-group>
             <!-- Azure AD Login Tab -->
-            <mat-tab label="Azure AD">
+            <mat-tab label="Azure AD (coming soon)">
               <div class="tab-content">
                 <p>Sign in with your organizational account</p>
                 <button 

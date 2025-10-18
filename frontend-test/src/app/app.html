@@ -1,5 +1,14 @@
 <!-- MCPHub Frontend Test Application -->
 
+<!-- Simple top nav and router outlet to render views -->
+<div style="position:fixed;top:0;left:0;right:0;background:#fff;padding:8px 12px;border-bottom:1px solid #eee;z-index:10;display:flex;gap:12px;align-items:center">
+  <a href="/" style="text-decoration:none;font-weight:600">MCPHub Test</a>
+  <a href="/backend-test">Backend Test</a>
+  <a href="/mcp-servers">MCP Servers</a>
+</div>
+<div style="margin-top:48px"></div>
+<router-outlet></router-outlet>
+
 <style>
   :host {
     --bright-blue: oklch(51.01% 0.274 263.83);

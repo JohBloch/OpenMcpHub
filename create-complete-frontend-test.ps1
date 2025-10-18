@@ -31,9 +31,9 @@ if (Test-Path $TestProjectPath) {
     Remove-Item -Path $TestProjectPath -Recurse -Force
 }
 
-# Create the Angular project
-Write-Host "📦 Creating Angular project..." -ForegroundColor Gray
-npx @angular/cli new $ProjectName --directory=$TestProjectPath --routing=true --style=scss --ssr=false --skip-git=true --package-manager=npm --skip-install
+# Create the Angular project (pin CLI to Angular v20 for compatibility)
+Write-Host "📦 Creating Angular project (Angular CLI 20.3.5)..." -ForegroundColor Gray
+npx -y @angular/cli@20.3.5 new $ProjectName --directory=$TestProjectPath --routing=true --style=scss --ssr=false --skip-git=true --package-manager=npm --skip-install
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Failed to create Angular project"
@@ -49,13 +49,24 @@ Write-Host "2️⃣ Installing dependencies..." -ForegroundColor Blue
 try {
     Push-Location $TestProjectPath
     
-    # Install basic dependencies
+    # Install base dependencies from generated package.json
     Write-Host "📦 Installing npm dependencies..." -ForegroundColor Gray
     npm install
     
     # Install additional packages
     Write-Host "📦 Installing Angular Material and HTTP client..." -ForegroundColor Gray
     npm install @angular/material @angular/cdk @angular/animations @angular/common
+
+    # Add cross-env and CI-friendly test scripts
+    Write-Host "🧪 Adding CI-friendly test setup (cross-env + scripts)..." -ForegroundColor Gray
+    npm install -D cross-env
+
+    $pkgPath = Join-Path (Get-Location) "package.json"
+    $pkgJson = Get-Content -Path $pkgPath -Raw | ConvertFrom-Json
+    if (-not $pkgJson.scripts) { $pkgJson | Add-Member -MemberType NoteProperty -Name scripts -Value @{} }
+    $pkgJson.scripts."test:ci" = "cross-env CHROME_BIN=chrome ng test --watch=false --browsers=ChromeHeadless"
+    $pkgJson.scripts."test:ci:edge" = "cross-env CHROME_BIN=msedge ng test --watch=false --browsers=ChromeHeadless"
+    $pkgJson | ConvertTo-Json -Depth 20 | Set-Content -Path $pkgPath -Encoding UTF8
     
     Write-Host "✅ Dependencies installed" -ForegroundColor Green
 }
@@ -115,14 +126,15 @@ export const environment = {
     $angularJson = Get-Content -Path "angular.json" -Raw | ConvertFrom-Json
     $projectName = ($angularJson.projects | Get-Member -MemberType NoteProperty | Select-Object -First 1).Name
     
-    # Add proxy to serve configuration
+    # Ensure proxy is wired for dev server
+    if (-not $angularJson.projects.$projectName.architect.serve.options) {
+        $angularJson.projects.$projectName.architect.serve | Add-Member -MemberType NoteProperty -Name "options" -Value @{}
+    }
+    $angularJson.projects.$projectName.architect.serve.options.proxyConfig = "proxy.conf.json"
     if (-not $angularJson.projects.$projectName.architect.serve.configurations.development) {
         $angularJson.projects.$projectName.architect.serve.configurations | Add-Member -MemberType NoteProperty -Name "development" -Value @{
             "buildTarget" = "$projectName`:build:development"
-            "proxyConfig" = "proxy.conf.json"
         }
-    } else {
-        $angularJson.projects.$projectName.architect.serve.configurations.development | Add-Member -MemberType NoteProperty -Name "proxyConfig" -Value "proxy.conf.json" -Force
     }
     
     $angularJson | ConvertTo-Json -Depth 20 | Set-Content -Path "angular.json" -Encoding UTF8
@@ -179,6 +191,9 @@ This is a test Angular project for testing integration with the MCPHub FastAPI b
 npm start
 # or
 ng serve
+
+# Run unit tests (headless)
+npm run test:ci
 ``````
 
 The application will be available at: http://localhost:4200
@@ -244,7 +259,7 @@ src/
 
 ### Backend Connection Issues
 - Ensure backend is running: ``docker-compose ps``
-- Check backend health: ``curl http://localhost:8000/health``
+- Check backend health: ``curl http://localhost:8000/api/v1/health``
 - Verify proxy configuration in ``proxy.conf.json``
 
 ### CORS Issues  

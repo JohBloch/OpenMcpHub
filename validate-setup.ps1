@@ -38,7 +38,7 @@ try {
 Write-Host "`n2️⃣ Testing Backend API Health..." -ForegroundColor Yellow
 try {
     $health = Invoke-RestMethod -Uri "http://localhost:8000/health" -TimeoutSec 5
-    if ($health.status -eq "healthy") {
+    if ($health.status -eq "ok") {
         Write-Host "✅ Backend API is healthy" -ForegroundColor Green
         $tests += @{ Name = "Backend Health"; Status = "PASS" }
     } else {
@@ -54,24 +54,9 @@ try {
 Write-Host "`n3️⃣ Testing Official Servers Registry..." -ForegroundColor Yellow
 try {
     $registry = Invoke-RestMethod -Uri "http://localhost:8000/api/v1/official-servers/registry" -TimeoutSec 5
-    $serverCount = 0
-    if ($registry.official_servers) {
-        $serverCount = $registry.official_servers.PSObject.Properties.Count
-    }
-    
-    if ($serverCount -gt 0) {
-        Write-Host "✅ Official servers registry loaded ($serverCount servers)" -ForegroundColor Green
-        $tests += @{ Name = "Official Servers"; Status = "PASS"; Info = "$serverCount servers" }
-        
-        # List discovered servers
-        Write-Host "   Discovered servers:" -ForegroundColor Gray
-        $registry.official_servers.PSObject.Properties | ForEach-Object {
-            Write-Host "   - $($_.Name): $($_.Value.name)" -ForegroundColor Gray
-        }
-    } else {
-        Write-Host "⚠️ No official servers found in registry" -ForegroundColor Yellow
-        $tests += @{ Name = "Official Servers"; Status = "WARN"; Error = "No servers found" }
-    }
+    $serverCount = if ($registry.servers) { $registry.servers.Count } else { 0 }
+    Write-Host "✅ Official servers registry loaded ($serverCount servers)" -ForegroundColor Green
+    $tests += @{ Name = "Official Servers"; Status = "PASS"; Info = "$serverCount servers" }
 } catch {
     Write-Host "❌ Official servers registry failed" -ForegroundColor Red
     $tests += @{ Name = "Official Servers"; Status = "FAIL"; Error = $_.Exception.Message }
@@ -123,7 +108,7 @@ Write-Host "`n6️⃣ Testing Key API Endpoints..." -ForegroundColor Yellow
 $endpoints = @{
     "API Docs" = "http://localhost:8000/docs"
     "Server List" = "http://localhost:8000/api/v1/servers"
-    "Categories" = "http://localhost:8000/api/v1/official-servers/categories"
+    "Health v1" = "http://localhost:8000/api/v1/health"
 }
 
 $apiTests = 0

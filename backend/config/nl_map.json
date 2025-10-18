@@ -1,0 +1,27 @@
+{
+  "entities": {
+    "person": {
+      "synonyms": ["person", "bruger", "kontakt", "medarbejder"],
+      "table_hints": ["user", "person", "employee", "contact"]
+    }
+  },
+  "attributes": {
+    "email": {
+      "synonyms": ["email", "e-mail", "mailadresse"],
+      "columns": ["email", "email_address", "mail"]
+    },
+    "phone": {
+      "synonyms": ["telefon", "telefonnummer", "tlf", "phone"],
+      "columns": ["phone", "phone_number", "telefon", "tlf"]
+    }
+  },
+  "name_columns": ["full_name", "name", "first_name", "firstname", "last_name", "lastname"],
+  "operators": {
+    "length": {
+      "synonyms": [
+        "hvor langt", "hvor mange tegn", "length of", "how long"
+      ],
+      "apply": "length"
+    }
+  }
+}

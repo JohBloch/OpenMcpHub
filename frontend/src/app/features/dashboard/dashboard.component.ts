@@ -55,8 +55,39 @@ import { Observable } from 'rxjs';
     <div class="dashboard-content">
       <div class="welcome-section">
         <h1>Welcome to OpenMcpUI</h1>
-        <p *ngIf="user$ | async as user">Hello {{user.name}}, you are successfully authenticated!</p>
+        <ng-container *ngIf="user$ | async as user; else loadingUser">
+          <p>Hello {{user.name}}, you are successfully authenticated!</p>
+        </ng-container>
+        <ng-template #loadingUser>
+          <p>Loading your profile…</p>
+        </ng-template>
       </div>
+
+      <!-- Admin quick links -->
+      <mat-card class="info-card" *ngIf="(user$ | async)?.groups?.includes('Administrators')">
+        <mat-card-header>
+          <mat-card-title>
+            <mat-icon>admin_panel_settings</mat-icon>
+            Admin Quick Links
+          </mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <div class="feature-links">
+            <a mat-raised-button color="primary" routerLink="/admin/servers">
+              <mat-icon>dns</mat-icon>
+              Servers
+            </a>
+            <a mat-raised-button color="accent" routerLink="/admin/install">
+              <mat-icon>construction</mat-icon>
+              Install
+            </a>
+            <a mat-raised-button color="warn" routerLink="/admin/create">
+              <mat-icon>add_box</mat-icon>
+              Create
+            </a>
+          </div>
+        </mat-card-content>
+      </mat-card>
 
       <div class="cards-container">
         <mat-card class="info-card">

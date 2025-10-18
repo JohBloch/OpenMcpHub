@@ -246,6 +246,49 @@ class ConfigurationPublic(ConfigurationBase):
     created_by: Optional[str] = None
 
 
+# --- Schema Catalog Models ---
+class CatalogSource(SQLModel, table=True):
+    __tablename__ = "catalog_sources"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    server_id: int = Field(foreign_key="mcp_servers.id", index=True)
+    server_name: str = Field(index=True, max_length=255)
+    db_type: Optional[str] = Field(default=None, max_length=50)
+    refreshed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), index=True)
+
+    tables: List["CatalogTable"] = Relationship(back_populates="source", cascade_delete=True)
+
+
+class CatalogTable(SQLModel, table=True):
+    __tablename__ = "catalog_tables"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    source_id: int = Field(foreign_key="catalog_sources.id", index=True)
+    name: str = Field(index=True, max_length=255)
+    schema: Optional[str] = Field(default=None, max_length=255)
+    table_type: Optional[str] = Field(default=None, max_length=50)
+    row_count: Optional[int] = Field(default=None, ge=0)
+
+    source: CatalogSource = Relationship(back_populates="tables")
+    columns: List["CatalogColumn"] = Relationship(back_populates="table", cascade_delete=True)
+
+
+class CatalogColumn(SQLModel, table=True):
+    __tablename__ = "catalog_columns"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    table_id: int = Field(foreign_key="catalog_tables.id", index=True)
+    name: str = Field(index=True, max_length=255)
+    data_type: Optional[str] = Field(default=None, max_length=255)
+    is_nullable: bool = Field(default=True)
+    default: Optional[str] = Field(default=None, max_length=500)
+    length: Optional[int] = Field(default=None, ge=0)
+    numeric_precision: Optional[int] = Field(default=None, ge=0)
+    numeric_scale: Optional[int] = Field(default=None, ge=0)
+
+    table: CatalogTable = Relationship(back_populates="columns")
+
+
 # API Response models
 class ServerListResponse(SQLModel):
     """Response model for server list."""

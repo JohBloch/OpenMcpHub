@@ -1,7 +1,5 @@
-import { Injectable, inject } from '@angular/core';
-import { MsalService, MsalBroadcastService, MSAL_GUARD_CONFIG, MsalGuardConfiguration } from '@azure/msal-angular';
-import { InteractionStatus, PopupRequest, RedirectRequest, AuthenticationResult, SilentRequest, InteractionType } from '@azure/msal-browser';
-import { Observable, Subject, filter, takeUntil } from 'rxjs';
+import { Injectable } from '@angular/core';
+import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface User {
@@ -16,42 +14,45 @@ export interface User {
 })
 export class AuthService {
   private readonly _destroying$ = new Subject<void>();
-  private authService = inject(MsalService);
-  private msalBroadcastService = inject(MsalBroadcastService);
-  private msalGuardConfig = inject(MSAL_GUARD_CONFIG);
 
-  isLoggedIn$ = new Subject<boolean>();
-  user$ = new Subject<User | null>();
+  // BehaviorSubjects provide the latest value immediately to new subscribers
+  isLoggedIn$ = new BehaviorSubject<boolean>(false);
+  user$ = new BehaviorSubject<User | null>(null);
 
   constructor() {
-    this.msalBroadcastService.inProgress$
-      .pipe(
-        filter((status: InteractionStatus) => status === InteractionStatus.None),
-        takeUntil(this._destroying$)
-      )
-      .subscribe(() => {
-        this.setLoginDisplay();
-      });
+    // Hydrate login state on service creation so shell/dashboard have data ASAP
+    this.setLoginDisplay();
   }
 
   setLoginDisplay() {
-    const accounts = this.authService.instance.getAllAccounts();
-    const isLoggedIn = accounts.length > 0;
+    const basicToken = localStorage.getItem('basic_access_token');
+    const isLoggedIn = !!basicToken;
     this.isLoggedIn$.next(isLoggedIn);
-    
-    if (isLoggedIn && accounts[0]) {
-      this.getUserProfile();
+    // If we have a token, hydrate the current user from /auth/me
+    if (isLoggedIn) {
+      this.fetchMe()
+        .then(me => {
+          const user: User = {
+            id: me?.subject || me?.email || 'current-user',
+            email: me?.email || '',
+            name: me?.name || me?.email || 'User',
+            groups: Array.isArray(me?.groups) ? me.groups : []
+          };
+          this.user$.next(user);
+        })
+        .catch(() => {
+          // Do not clear the user on transient failures; keep last known state
+          // Optionally, emit a minimal user if needed.
+        });
     } else {
+      // No token present; ensure downstream consumers know we're logged out
       this.user$.next(null);
     }
   }
 
   async login(): Promise<void> {
-    // Use popup by default for better UX in SPA
-    const loginRequest: PopupRequest = {
-  scopes: environment.apiAuthScopes,
-    };
-    await this.authService.loginPopup(loginRequest);
+    // Placeholder for future SSO login. For now, prefer Basic Auth tab.
+    return Promise.resolve();
   }
 
   async loginWithBasicAuth(email: string, password: string): Promise<boolean> {
@@ -67,8 +68,25 @@ export class AuthService {
       });
 
       if (response.ok) {
-        const userData = await response.json();
-        this.user$.next(userData);
+        const loginData = await response.json();
+        const token = loginData?.access_token || loginData?.token;
+        if (token) {
+          localStorage.setItem('basic_access_token', token);
+        }
+        // Immediately fetch profile so we have groups/roles for guards and UI
+        try {
+          const me = await this.fetchMe();
+          const user: User = {
+            id: me?.subject || me?.email || email,
+            email: me?.email || email,
+            name: me?.name || email,
+            groups: Array.isArray(me?.groups) ? me.groups : []
+          };
+          this.user$.next(user);
+        } catch {
+          // Fallback minimal user when /auth/me fails for any reason
+          this.user$.next({ id: email, email, name: email, groups: [] });
+        }
         this.isLoggedIn$.next(true);
         return true;
       }
@@ -80,63 +98,12 @@ export class AuthService {
   }
 
   logout(): void {
-    this.authService.logoutPopup({
-      mainWindowRedirectUri: '/',
-    });
+    localStorage.removeItem('basic_access_token');
+    this.isLoggedIn$.next(false);
+    this.user$.next(null);
   }
 
-  private async getUserProfile(): Promise<void> {
-    const accounts = this.authService.instance.getAllAccounts();
-    if (accounts.length === 0) return;
-
-    const silentRequest: SilentRequest = {
-      scopes: environment.graphScopes,
-      account: accounts[0],
-    };
-
-    try {
-      this.authService.acquireTokenSilent(silentRequest).subscribe(async (response) => {
-        try {
-          // Get user info from Microsoft Graph
-          const userResponse = await fetch(environment.graphMeUri, {
-            headers: {
-              'Authorization': `Bearer ${response.accessToken}`,
-            },
-          });
-
-          if (userResponse.ok) {
-            const userData = await userResponse.json();
-            
-            // Get user groups
-            const groupsResponse = await fetch('https://graph.microsoft.com/v1.0/me/memberOf', {
-              headers: {
-                'Authorization': `Bearer ${response.accessToken}`,
-              },
-            });
-
-            let groups: string[] = [];
-            if (groupsResponse.ok) {
-              const groupsData = await groupsResponse.json();
-              groups = groupsData.value.map((group: any) => group.displayName);
-            }
-
-            const user: User = {
-              id: userData.id,
-              email: userData.userPrincipalName || userData.mail,
-              name: userData.displayName,
-              groups: groups,
-            };
-
-            this.user$.next(user);
-          }
-        } catch (error) {
-          console.error('Failed to fetch user data:', error);
-        }
-      });
-    } catch (error) {
-      console.error('Failed to get user profile:', error);
-    }
-  }
+  private async getUserProfile(): Promise<void> { /* no-op for basic auth mode */ }
 
   hasGroup(groupName: string): Observable<boolean> {
     return new Observable<boolean>(observer => {
@@ -149,5 +116,15 @@ export class AuthService {
   ngOnDestroy(): void {
     this._destroying$.next(undefined);
     this._destroying$.complete();
+  }
+
+  private async fetchMe(): Promise<any> {
+    const token = localStorage.getItem('basic_access_token');
+    if (!token) throw new Error('Missing token');
+    const res = await fetch(environment.apiUrl + '/auth/me', {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error('Cannot fetch /auth/me');
+    return res.json();
   }
 }

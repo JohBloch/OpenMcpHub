@@ -57,7 +57,7 @@ services:
       KAFKA_LISTENERS: 'PLAINTEXT://kafka:29092,CONTROLLER://kafka:29093,PLAINTEXT_HOST://0.0.0.0:9092'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
       KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
-      KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+      KAFKA_LOG_DIRS: '/var/lib/kafka/data'
       
       # Storage and replication
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
@@ -74,12 +74,34 @@ services:
     networks:
       - mcphub-network
     volumes:
-      - kafka_data:/tmp/kraft-combined-logs
+      # Use a writable data directory for Kafka logs to avoid permission issues with /tmp
+      - kafka_data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server=localhost:9092"]
       interval: 30s
       timeout: 10s
       retries: 3
+
+  # PostgreSQL Database for MCP testing
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mcphub_pg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mcphub_pg_password}
+      POSTGRES_DB: ${POSTGRES_DB:-mcphub_example}
+    ports:
+      - "5433:5432"  # use 5433 on host to avoid conflicts
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-scripts/postgres:/docker-entrypoint-initdb.d
+    networks:
+      - mcphub-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
 
   # MCPHub Backend Application (FastAPI)
   backend:
@@ -131,6 +153,8 @@ services:
     volumes:
       # Mount for file MCP servers
       - ./data/files:/app/data/files
+      # Persist local auth store (auth.json) across restarts
+      - ./data/auth:/app/data
       # Logs volume
       - ./logs:/app/logs
 
@@ -200,3 +224,4 @@ volumes:
   prometheus_data:
   grafana_data:
   node_modules_frontend:
+  postgres_data:

@@ -50,6 +50,11 @@ export class McpServerService {
     return this.http.post<any>(`${this.apiUrl}/official-servers/server/${serverName}/install`, config || {});
   }
 
+  // Test DB connection for official servers (postgres, mssql, oracle)
+  testOfficialServerConnection(serverName: string, payload?: any): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/official-servers/server/${serverName}/test-connection`, payload || {});
+  }
+
   getServerRecommendations(): Observable<any[]> {
     return this.http.get<any[]>(`${this.apiUrl}/official-servers/recommendations`);
   }
@@ -150,5 +155,30 @@ export class McpServerService {
 
   getKafkaClusterHealth(config: KafkaConfig): Observable<any> {
     return this.http.post<any>(`${this.apiUrl}/kafka/health`, config);
+  }
+
+  // Interactive invoke for Console
+  invoke(serverId: number, payload: { action: string; args?: any }): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/mcp/${serverId}/invoke`, payload);
+  }
+
+  // Q&A: Ask natural language questions (optionally scoped to a server name)
+  ask(question: string, serverName?: string, limit: number = 5): Observable<any> {
+    const body: any = { question, limit };
+    if (serverName) body.server_name = serverName;
+    return this.http.post<any>(`${this.apiUrl}/ask`, body);
+  }
+
+  // Schema Catalog (admin-protected endpoints)
+  refreshSchemaCatalog(serverName?: string): Observable<any> {
+    const body: any = serverName ? { server_name: serverName } : {};
+    return this.http.post<any>(`${this.apiUrl}/schema/catalog/refresh`, body);
+  }
+
+  getSchemaCatalog(serverName?: string): Observable<any> {
+    const url = serverName
+      ? `${this.apiUrl}/schema/catalog?server_name=${encodeURIComponent(serverName)}`
+      : `${this.apiUrl}/schema/catalog`;
+    return this.http.get<any>(url);
   }
 }

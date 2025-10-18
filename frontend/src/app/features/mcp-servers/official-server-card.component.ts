@@ -267,6 +267,8 @@ import { OfficialServer } from '../../core/models/mcp-server.types';
 export class OfficialServerCardComponent {
   @Input() server!: OfficialServer;
   @Input() recommended = false;
+  // Parent should pass the registry key via (install) binding context; we also support optional key input
+  @Input() serverKey?: string;
   @Output() install = new EventEmitter<string>();
   @Output() viewDetails = new EventEmitter<string>();
 
@@ -276,6 +278,7 @@ export class OfficialServerCardComponent {
       'database': 'Database',
       'filesystem': 'File System',
       'knowledge': 'Knowledge Base',
+      'knowledge_management': 'Knowledge Management',
       'api': 'API Integration',
       'monitoring': 'Monitoring & Metrics'
     };
@@ -315,10 +318,23 @@ export class OfficialServerCardComponent {
   }
 
   onInstall(): void {
-    this.install.emit(this.server.name);
+    // Prefer machine key when available; fallback to a derived key from name
+    const key = this.serverKey || this.deriveKeyFromServer(this.server);
+    this.install.emit(key);
   }
 
   onViewDetails(): void {
-    this.viewDetails.emit(this.server.name);
+    const key = this.serverKey || this.deriveKeyFromServer(this.server);
+    this.viewDetails.emit(key);
+  }
+
+  private deriveKeyFromServer(s: OfficialServer): string {
+    // Try to infer from installation package or repository, else kebab-case the name
+    if (s.installation?.package) return s.installation.package.split('/').pop() || s.installation.package;
+    if (s.repository) {
+      const m = s.repository.match(/([\w-]+)(?:\.git)?$/);
+      if (m) return m[1];
+    }
+    return s.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
   }
 }

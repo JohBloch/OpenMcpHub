@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,12 +10,16 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatBadgeModule } from '@angular/material/badge';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Observable, BehaviorSubject, combineLatest, startWith, map } from 'rxjs';
 
 import { McpServerService } from '../../core/services/mcp-server.service';
 import { OfficialServerRegistry, OfficialServer, ServerCategory } from '../../core/models/mcp-server.types';
 import { OfficialServerCardComponent } from './official-server-card.component';
+import { OfficialServerDetailsDialog } from './official-server-details.dialog';
+import { DbInstallDialog } from './db-install.dialog';
 
 @Component({
   selector: 'app-official-servers',
@@ -32,6 +36,8 @@ import { OfficialServerCardComponent } from './official-server-card.component';
     MatSelectModule,
     MatProgressSpinnerModule,
     MatBadgeModule,
+    MatSnackBarModule,
+    MatDialogModule,
     ReactiveFormsModule,
     OfficialServerCardComponent
   ],
@@ -69,6 +75,7 @@ import { OfficialServerCardComponent } from './official-server-card.component';
             <mat-option value="npm">NPM Package</mat-option>
             <mat-option value="docker">Docker</mat-option>
             <mat-option value="remote">Remote</mat-option>
+            <mat-option value="manual">Manual</mat-option>
           </mat-select>
         </mat-form-field>
 
@@ -87,12 +94,19 @@ import { OfficialServerCardComponent } from './official-server-card.component';
         <mat-tab-group>
           <mat-tab label="All Servers">
             <div class="servers-grid">
-              <div *ngFor="let server of filteredServers$ | async" class="server-card">
+              <div *ngFor="let entry of filteredServers$ | async" class="server-card">
                 <app-official-server-card 
-                  [server]="server" 
+                  [server]="entry.server" 
+                  [serverKey]="entry.key"
                   (install)="installServer($event)"
                   (viewDetails)="viewServerDetails($event)">
                 </app-official-server-card>
+                <div class="actions" *ngIf="entry.server.category === 'database'">
+                  <button mat-stroked-button color="primary" (click)="testConnection(entry.key)">
+                    <mat-icon>link</mat-icon>
+                    Test connection
+                  </button>
+                </div>
               </div>
             </div>
           </mat-tab>
@@ -108,12 +122,19 @@ import { OfficialServerCardComponent } from './official-server-card.component';
             </div>
             
             <div class="servers-grid">
-              <div *ngFor="let server of getServersByCategory(category.key)" class="server-card">
+              <div *ngFor="let entry of getServersEntriesByCategory(category.key)" class="server-card">
                 <app-official-server-card 
-                  [server]="server" 
+                  [server]="entry.server" 
+                  [serverKey]="entry.key"
                   (install)="installServer($event)"
                   (viewDetails)="viewServerDetails($event)">
                 </app-official-server-card>
+                <div class="actions" *ngIf="entry.server.category === 'database'">
+                  <button mat-stroked-button color="primary" (click)="testConnection(entry.key)">
+                    <mat-icon>link</mat-icon>
+                    Test connection
+                  </button>
+                </div>
               </div>
             </div>
           </mat-tab>
@@ -129,6 +150,7 @@ import { OfficialServerCardComponent } from './official-server-card.component';
           <div *ngFor="let server of recommendations" class="server-card">
             <app-official-server-card 
               [server]="server" 
+              [serverKey]="findServerKey(server) || undefined"
               [recommended]="true"
               (install)="installServer($event)"
               (viewDetails)="viewServerDetails($event)">
@@ -235,6 +257,8 @@ import { OfficialServerCardComponent } from './official-server-card.component';
       margin-bottom: 24px;
     }
 
+    .actions { margin-top: 8px; display: flex; gap: 8px; }
+
     @media (max-width: 768px) {
       .search-filters {
         flex-direction: column;
@@ -253,11 +277,17 @@ import { OfficialServerCardComponent } from './official-server-card.component';
 })
 export class OfficialServersPage implements OnInit {
   private mcpService = inject(McpServerService);
+  private cdr = inject(ChangeDetectorRef);
+  private snackBar = inject(MatSnackBar);
+  private dialog = inject(MatDialog);
 
   loading = true;
   registry: OfficialServerRegistry | null = null;
   categories: Record<string, ServerCategory> = {};
   servers: Record<string, OfficialServer> = {};
+  // Flattened entries for easier iteration and to retain keys for install calls
+  private serversEntries: { key: string; server: OfficialServer }[] = [];
+  private serversEntries$ = new BehaviorSubject<{ key: string; server: OfficialServer }[]>([]);
   recommendations: OfficialServer[] = [];
 
   // Form controls
@@ -265,18 +295,34 @@ export class OfficialServersPage implements OnInit {
   categoryControl = new FormControl('');
   methodControl = new FormControl('');
 
-  // Filtered servers observable
-  filteredServers$: Observable<OfficialServer[]>;
+  // Filtered servers observable (emit when entries or filters change)
+  filteredServers$: Observable<{ key: string; server: OfficialServer }[]>;
 
   constructor() {
     // Setup filtered servers observable
     this.filteredServers$ = combineLatest([
+      this.serversEntries$,
       this.searchControl.valueChanges.pipe(startWith('')),
       this.categoryControl.valueChanges.pipe(startWith('')),
       this.methodControl.valueChanges.pipe(startWith(''))
     ]).pipe(
-      map(([search, category, method]) => this.filterServers(search || '', category || '', method || ''))
+      map(([entries, search, category, method]) => 
+        this.filterServers(entries, search || '', category || '', method || '')
+      )
     );
+  }
+
+  findServerKey(server: OfficialServer): string | null {
+    // Try to find the matching entry key by strict reference, name, or installation package
+    const byRef = this.serversEntries.find(e => e.server === server);
+    if (byRef) return byRef.key;
+    const byName = this.serversEntries.find(e => e.server.name === server.name);
+    if (byName) return byName.key;
+    if (server.installation?.package) {
+      const byPkg = this.serversEntries.find(e => e.server.installation?.package === server.installation.package);
+      if (byPkg) return byPkg.key;
+    }
+    return null;
   }
 
   ngOnInit(): void {
@@ -289,12 +335,23 @@ export class OfficialServersPage implements OnInit {
       next: (registry) => {
         this.registry = registry;
         this.categories = registry.categories;
-        this.servers = registry.official_servers;
+        // Merge official and community servers so both show in the overview
+        const merged: Record<string, OfficialServer> = {
+          ...(registry.official_servers || {}),
+          ...(registry.community_servers || {}),
+        };
+        this.servers = merged;
+        // Build entries and notify observers so the list updates immediately
+        this.serversEntries = Object.entries(this.servers).map(([key, server]) => ({ key, server }));
+        this.serversEntries$.next(this.serversEntries);
         this.loading = false;
+        // Force change detection in zoneless mode so the UI updates immediately
+        try { this.cdr.detectChanges(); } catch {}
       },
       error: (error) => {
         console.error('Failed to load official servers:', error);
         this.loading = false;
+        try { this.cdr.detectChanges(); } catch {}
       }
     });
   }
@@ -303,6 +360,7 @@ export class OfficialServersPage implements OnInit {
     this.mcpService.getServerRecommendations().subscribe({
       next: (recommendations) => {
         this.recommendations = recommendations;
+        try { this.cdr.detectChanges(); } catch {}
       },
       error: (error) => {
         console.error('Failed to load recommendations:', error);
@@ -310,10 +368,15 @@ export class OfficialServersPage implements OnInit {
     });
   }
 
-  private filterServers(search: string, category: string, method: string): OfficialServer[] {
-    if (!this.servers) return [];
+  private filterServers(
+    entries: { key: string; server: OfficialServer }[],
+    search: string,
+    category: string,
+    method: string
+  ): { key: string; server: OfficialServer }[] {
+    if (!entries) return [];
 
-    return Object.values(this.servers).filter(server => {
+    return entries.filter(({ server }) => {
       const matchesSearch = !search || 
         server.name.toLowerCase().includes(search.toLowerCase()) ||
         server.description.toLowerCase().includes(search.toLowerCase());
@@ -326,9 +389,9 @@ export class OfficialServersPage implements OnInit {
     });
   }
 
-  getServersByCategory(categoryKey: string): OfficialServer[] {
-    if (!this.servers) return [];
-    return Object.values(this.servers).filter(server => server.category === categoryKey);
+  getServersEntriesByCategory(categoryKey: string): { key: string; server: OfficialServer }[] {
+    if (!this.serversEntries) return [];
+    return this.serversEntries.filter(({ server }) => server.category === categoryKey);
   }
 
   getCategoryIcon(iconName: string): string {
@@ -352,26 +415,96 @@ export class OfficialServersPage implements OnInit {
       error: (error) => {
         console.error('Failed to sync official servers:', error);
         this.loading = false;
+        try { this.cdr.detectChanges(); } catch {}
       }
     });
   }
 
-  installServer(serverName: string): void {
-    console.log('Installing server:', serverName);
-    this.mcpService.installOfficialServer(serverName).subscribe({
-      next: (result) => {
-        console.log('Installation started:', result);
-        // TODO: Show installation wizard/progress
+  private resolveServerKey(input: string): string | null {
+    // If the input is an exact key, use it
+    if (this.servers[input]) return input;
+    // Try by name (case-insensitive)
+    const byName = this.serversEntries.find(e => e.server.name.toLowerCase() === input.toLowerCase());
+    if (byName) return byName.key;
+    // Try by installation package tail
+    const byPkg = this.serversEntries.find(e => e.server.installation?.package && (
+      e.server.installation.package === input ||
+      e.server.installation.package.split('/').pop() === input
+    ));
+    if (byPkg) return byPkg.key;
+    return null;
+  }
+
+  installServer(serverKeyOrName: string): void {
+    const key = this.resolveServerKey(serverKeyOrName) || serverKeyOrName;
+    const entry = this.serversEntries.find(e => e.key === key);
+    const isDb = entry?.server?.category === 'database';
+    if (isDb) {
+      const displayName = entry?.server?.name || key;
+      const example = key.includes('mssql')
+        ? 'mssql+pyodbc://user:pass@host:1433/db?driver=ODBC+Driver+17+for+SQL+Server'
+        : key.includes('oracle')
+          ? 'oracle+cx_oracle://user:pass@host:1521/ORCLPDB1'
+          : 'postgresql+psycopg://user:pass@host:5432/db';
+      const ref = this.dialog.open(DbInstallDialog, { width: '600px', data: { key, displayName, example } });
+      ref.afterClosed().subscribe(form => {
+        if (!form) return;
+        const payload = { name: form.name, configuration: { connection_string: form.connection_string } };
+        this.mcpService.installOfficialServer(key, payload).subscribe({
+          next: () => {
+            this.snackBar.open(`Installed '${form.name}'`, 'OK', { duration: 3000 });
+            // auto test connection after install
+            this.testConnection(key, form.name, form.connection_string);
+          },
+          error: (err) => {
+            console.error('Installation failed:', err);
+            this.snackBar.open(`Installation failed for '${form.name}'`, 'Dismiss', { duration: 4000 });
+          }
+        });
+      });
+    } else {
+      // Default behavior for non-database servers
+      this.mcpService.installOfficialServer(key).subscribe({
+        next: () => this.snackBar.open(`Installation started for '${key}'`, 'OK', { duration: 3000 }),
+        error: (err) => {
+          console.error('Installation failed:', err);
+          this.snackBar.open(`Installation failed for '${key}'`, 'Dismiss', { duration: 4000 });
+        }
+      });
+    }
+  }
+
+  testConnection(serverKeyOrName: string, nameOpt?: string, connOpt?: string): void {
+    const key = this.resolveServerKey(serverKeyOrName) || serverKeyOrName;
+    const payload: any = {};
+    if (nameOpt) payload.name = nameOpt;
+    if (connOpt) payload.configuration = { connection_string: connOpt };
+    this.mcpService.testOfficialServerConnection(key, payload).subscribe({
+      next: (res) => {
+        const prefix = nameOpt ? `${nameOpt}` : key;
+        if (res?.ok) {
+          this.snackBar.open(`Connection OK for ${prefix} (${res.db_type}) in ${res.duration_ms} ms`, 'OK', { duration: 3000 });
+        } else {
+          this.snackBar.open(`Connection FAILED for ${prefix}: ${res?.error || 'Unknown error'}`, 'Dismiss', { duration: 5000 });
+        }
       },
-      error: (error) => {
-        console.error('Installation failed:', error);
-        // TODO: Show error message
+      error: (err) => {
+        console.error('Test connection error:', err);
+        this.snackBar.open(`Test connection error for '${key}'`, 'Dismiss', { duration: 4000 });
       }
     });
   }
 
-  viewServerDetails(serverName: string): void {
-    console.log('Viewing details for:', serverName);
-    // TODO: Open server details dialog/page
+  viewServerDetails(serverKeyOrName: string): void {
+    const key = this.resolveServerKey(serverKeyOrName) || serverKeyOrName;
+    const entry = this.serversEntries.find(e => e.key === key);
+    if (!entry) {
+      this.snackBar.open(`Server details not found for '${key}'`, 'Dismiss', { duration: 3000 });
+      return;
+    }
+    this.dialog.open(OfficialServerDetailsDialog, {
+      width: '700px',
+      data: { key, server: entry.server }
+    });
   }
 }
