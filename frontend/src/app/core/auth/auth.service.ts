@@ -118,6 +118,14 @@ export class AuthService {
     this._destroying$.complete();
   }
 
+  /**
+   * Return the current basic access token (synchronous). May be null if not logged in.
+   * This helper avoids direct localStorage access from components and centralises the token key.
+   */
+  getToken(): string | null {
+    return localStorage.getItem('basic_access_token');
+  }
+
   private async fetchMe(): Promise<any> {
     const token = localStorage.getItem('basic_access_token');
     if (!token) throw new Error('Missing token');

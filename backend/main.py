@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, Header, HTTPException, Response, Body
+from fastapi import FastAPI, Header, HTTPException, Response, Body, WebSocket
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
@@ -27,7 +27,9 @@ from models.sqlmodel_models import (
 )
 from services.mcp_service import McpServerService
 import httpx
+import websockets
 from urllib.parse import urljoin
+from services.mcp_proxy_service import McpProxyService
 
 
 SCHEDULER_TASK: Optional[asyncio.Task] = None
@@ -107,6 +109,291 @@ async def metrics():
         raise HTTPException(status_code=404, detail="Metrics disabled")
     data = generate_latest()
     return Response(content=data, media_type=CONTENT_TYPE_LATEST)
+
+
+@app.get("/api/v1/mcp/{server_id}/tools")
+async def mcp_proxy_list_tools(server_id: int):
+    """List tools from a downstream MCP server via proxy.
+    Requires the server configuration to include 'websocket_url'.
+    """
+    with db_manager.get_session() as session:
+        svc = McpServerService(session)
+        server = svc.get_server(server_id)
+        if not server:
+            raise HTTPException(status_code=404, detail="Server not found")
+        cfg = server.configuration or {}
+        ws_url = cfg.get("websocket_url")
+        if not ws_url:
+            raise HTTPException(status_code=400, detail="Server missing 'websocket_url' in configuration")
+        proxy = McpProxyService()
+        try:
+            result = await proxy.list_tools(ws_url)
+            return {"ok": True, "tools": result}
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"MCP proxy error: {e}")
+
+
+@app.post("/api/v1/mcp/{server_id}/tools/call")
+async def mcp_proxy_call_tool(server_id: int, payload: Dict[str, Any] = Body(...)):
+    """Call a tool on a downstream MCP server via proxy.
+    Body: { "name": "toolName", "arguments": { ... } }
+    """
+    name = (payload or {}).get("name")
+    arguments = (payload or {}).get("arguments") or {}
+    if not name:
+        raise HTTPException(status_code=400, detail="Missing 'name'")
+    with db_manager.get_session() as session:
+        svc = McpServerService(session)
+        server = svc.get_server(server_id)
+        if not server:
+            raise HTTPException(status_code=404, detail="Server not found")
+        cfg = server.configuration or {}
+        ws_url = cfg.get("websocket_url")
+        if not ws_url:
+            raise HTTPException(status_code=400, detail="Server missing 'websocket_url' in configuration")
+        proxy = McpProxyService()
+        try:
+            result = await proxy.call_tool(ws_url, name, arguments)
+            return {"ok": True, "result": result}
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"MCP proxy error: {e}")
+
+
+@app.websocket("/api/v1/mcp/gateway")
+async def mcp_gateway(ws: WebSocket):
+    """Simple MCP gateway WebSocket endpoint.
+
+    Protocol (JSON messages):
+      {"action": "list"} -> returns {"ok": true, "servers": [{id,name,server_type,status}]}
+      {"action": "connect", "server_id": <int>} -> gateway will open a websocket to the target server's websocket_url
+         and then proxy binary/text messages between client and target until either side closes.
+    Only servers with configuration.websocket_url are supported for proxy connect.
+    """
+    # Accept connection
+    await ws.accept()
+    # Authentication: allow either Authorization Bearer token (local:...) or api_key query param
+    # api keys may be defined in env HUB_API_KEYS as comma-separated, or in the auth store under 'api_keys'
+    def _valid_api_key(key: str) -> bool:
+        if not key:
+            return False
+        env_keys = os.getenv("HUB_API_KEYS")
+        if env_keys:
+            for ek in [k.strip() for k in env_keys.split(",") if k.strip()]:
+                if ek == key:
+                    return True
+        # Check local auth store
+        store = _read_auth_store()
+        api_keys = store.get("api_keys") or []
+        if key in api_keys:
+            return True
+        return False
+
+    # Check Authorization header (if present)
+    auth_header = None
+    try:
+        auth_header = ws.headers.get("authorization")
+    except Exception:
+        auth_header = None
+    ok_auth = False
+    if auth_header and auth_header.lower().startswith("bearer "):
+        token = auth_header.split(" ", 1)[1]
+        # allow local: tokens created by auth_login or ADMIN_BEARER env
+        if token.startswith("local:"):
+            ok_auth = True
+        elif os.getenv("MCPHUB_ADMIN_BEARER") and token == os.getenv("MCPHUB_ADMIN_BEARER"):
+            ok_auth = True
+
+    # Check API key header (preferred) or Authorization: ApiKey <key>
+    if not ok_auth:
+        try:
+            api_key_hdr = ws.headers.get('x-api-key') or ws.headers.get('X-Api-Key')
+        except Exception:
+            api_key_hdr = None
+        if api_key_hdr and _valid_api_key(api_key_hdr):
+            ok_auth = True
+        else:
+            # Also allow Authorization: ApiKey <key>
+            if auth_header and auth_header.lower().startswith('apikey '):
+                k = auth_header.split(' ', 1)[1]
+                if _valid_api_key(k):
+                    ok_auth = True
+
+    if not ok_auth:
+        # Inform client and close
+        try:
+            await ws.send_text(json.dumps({"ok": False, "error": "authorization required"}))
+        except Exception:
+            pass
+        try:
+            await ws.close(code=4401)
+        except Exception:
+            pass
+        return
+    try:
+        # If a server_id query param is provided, treat this as a transparent proxy for that server.
+        qs = ws.query_params
+        sid_param = qs.get("server_id")
+        if sid_param:
+            try:
+                sid = int(sid_param)
+            except Exception:
+                await ws.send_text(json.dumps({"ok": False, "error": "invalid server_id"}))
+                await ws.close()
+                return
+            with db_manager.get_session() as session:
+                svc = McpServerService(session)
+                server = svc.get_server(sid)
+                if not server:
+                    await ws.send_text(json.dumps({"ok": False, "error": "server not found"}))
+                    await ws.close()
+                    return
+                cfg = server.configuration or {}
+                target_ws = cfg.get("websocket_url")
+                if not target_ws:
+                    await ws.send_text(json.dumps({"ok": False, "error": "server has no websocket_url"}))
+                    await ws.close()
+                    return
+
+            # Establish websocket to target and proxy raw frames both directions
+            try:
+                async with websockets.connect(target_ws, ping_interval=None) as target:
+                    # Now forward frames transparently until disconnect
+                    async def client_to_target():
+                        try:
+                            while True:
+                                ev = await ws.receive()
+                                if ev.get("type") == "websocket.receive":
+                                    if "text" in ev:
+                                        await target.send(ev["text"])
+                                    elif "bytes" in ev:
+                                        await target.send(ev["bytes"])
+                                elif ev.get("type") == "websocket.disconnect":
+                                    break
+                        except Exception:
+                            pass
+
+                    async def target_to_client():
+                        try:
+                            while True:
+                                msg = await target.recv()
+                                if isinstance(msg, bytes):
+                                    await ws.send_bytes(msg)
+                                else:
+                                    await ws.send_text(msg)
+                        except Exception:
+                            pass
+
+                    tasks = [asyncio.create_task(client_to_target()), asyncio.create_task(target_to_client())]
+                    done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                    for t in pending:
+                        t.cancel()
+            except Exception as e:
+                await ws.send_text(json.dumps({"ok": False, "error": f"proxy connect failed: {e}"}))
+                await ws.close()
+                return
+
+            # clean close
+            try:
+                await ws.close()
+            except Exception:
+                pass
+            return
+
+        # Otherwise accept a JSON control message for single-shot operations (list/connect)
+        try:
+            msg_raw = await ws.receive_text()
+            msg = json.loads(msg_raw)
+        except Exception:
+            await ws.send_text(json.dumps({"ok": False, "error": "invalid json or no control message"}))
+            await ws.close()
+            return
+
+        action = msg.get("action")
+        if action == "list":
+            with db_manager.get_session() as session:
+                svc = McpServerService(session)
+                servers = svc.get_servers()
+                out = [
+                    {"id": s.id, "name": s.name, "server_type": s.server_type, "status": s.status}
+                    for s in servers
+                ]
+            await ws.send_text(json.dumps({"ok": True, "servers": out}))
+            await ws.close()
+            return
+
+        if action == "connect":
+            sid = msg.get("server_id")
+            if not isinstance(sid, int):
+                await ws.send_text(json.dumps({"ok": False, "error": "missing server_id"}))
+                await ws.close()
+                return
+            with db_manager.get_session() as session:
+                svc = McpServerService(session)
+                server = svc.get_server(sid)
+                if not server:
+                    await ws.send_text(json.dumps({"ok": False, "error": "server not found"}))
+                    await ws.close()
+                    return
+                cfg = server.configuration or {}
+                target_ws = cfg.get("websocket_url")
+                if not target_ws:
+                    await ws.send_text(json.dumps({"ok": False, "error": "server has no websocket_url"}))
+                    await ws.close()
+                    return
+
+            # Similar transparent proxy as above
+            try:
+                async with websockets.connect(target_ws, ping_interval=None) as target:
+                    await ws.send_text(json.dumps({"ok": True, "proxy": "connected"}))
+
+                    async def client_to_target():
+                        try:
+                            while True:
+                                ev = await ws.receive()
+                                if ev.get("type") == "websocket.receive":
+                                    if "text" in ev:
+                                        await target.send(ev["text"])
+                                    elif "bytes" in ev:
+                                        await target.send(ev["bytes"])
+                                elif ev.get("type") == "websocket.disconnect":
+                                    break
+                        except Exception:
+                            pass
+
+                    async def target_to_client():
+                        try:
+                            while True:
+                                msg = await target.recv()
+                                if isinstance(msg, bytes):
+                                    await ws.send_bytes(msg)
+                                else:
+                                    await ws.send_text(msg)
+                        except Exception:
+                            pass
+
+                    tasks = [asyncio.create_task(client_to_target()), asyncio.create_task(target_to_client())]
+                    done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                    for t in pending:
+                        t.cancel()
+            except Exception as e:
+                await ws.send_text(json.dumps({"ok": False, "error": f"proxy connect failed: {e}"}))
+                await ws.close()
+                return
+
+            try:
+                await ws.close()
+            except Exception:
+                pass
+            return
+
+        await ws.send_text(json.dumps({"ok": False, "error": "unknown action"}))
+        await ws.close()
+        return
+    except Exception:
+        try:
+            await ws.close()
+        except Exception:
+            pass
 
 
 @app.post("/api/v1/ask")
@@ -268,6 +555,72 @@ async def get_servers():
             }
             for s in servers
         ]
+
+
+@app.get("/api/v1/clients/lmstudio/mcp-config")
+async def get_lmstudio_mcp_config():
+    """Generate a minimal LM Studio MCP configuration from registered servers.
+    This is a pass-through: LM Studio will connect directly to each server, not through the hub.
+
+    Mapping conventions per server.configuration:
+    - For stdio MCP servers: set 'mcp_command', optional 'mcp_args' (list of strings), optional 'mcp_env' (dict)
+    - For WebSocket MCP servers: set 'websocket_url'
+    - Optional: 'working_directory' to set the process cwd for stdio servers
+    """
+    def as_stdio_entry(name: str, cfg: dict) -> dict:
+        cmd = cfg.get("mcp_command")
+        if not cmd:
+            return {}
+        entry = {
+            "name": name,
+            "command": cmd,
+        }
+        args = cfg.get("mcp_args")
+        if isinstance(args, list):
+            entry["args"] = args
+        env = cfg.get("mcp_env")
+        if isinstance(env, dict):
+            entry["env"] = env
+        cwd = cfg.get("working_directory")
+        if isinstance(cwd, str) and cwd:
+            entry["cwd"] = cwd
+        return entry
+
+    def as_ws_entry(name: str, cfg: dict) -> dict:
+        url = cfg.get("websocket_url")
+        if not url:
+            return {}
+        return {
+            "name": name,
+            "transport": "websocket",
+            "url": url,
+        }
+
+    # Build a hub entry so LM Studio can connect to the OpenMcpHub gateway
+    base_url = os.environ.get("MCPHUB_BASE_URL", "http://localhost:8000").rstrip("/")
+    ws_base = base_url.replace("https://", "wss://").replace("http://", "ws://")
+    hub_entry = {
+        "name": "OpenMcpHub (gateway)",
+        "transport": "websocket",
+        "url": f"{ws_base}/api/v1/mcp/gateway",
+    }
+
+    with db_manager.get_session() as session:
+        svc = McpServerService(session)
+        servers = svc.get_servers()
+        entries = []
+        for s in servers:
+            cfg = s.configuration or {}
+            entry = {}
+            if cfg.get("mcp_command"):
+                entry = as_stdio_entry(s.name, cfg)
+            elif cfg.get("websocket_url"):
+                entry = as_ws_entry(s.name, cfg)
+            if entry:
+                entries.append(entry)
+        # LM Studio expects an object with mcpServers array
+    # Prepend the hub gateway entry so clients can optionally connect via the hub
+    return {"mcpServers": [hub_entry] + entries}
 
 
 @app.get("/api/v1/servers/search")

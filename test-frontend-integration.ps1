@@ -41,7 +41,8 @@ try {
 catch {
     Write-Warning "Backend not available at $BackendUrl"
     Write-Host "❌ Please ensure backend is running:" -ForegroundColor Red
-    Write-Host "   docker-compose up -d backend database redis kafka" -ForegroundColor Gray
+    Write-Host "   docker-compose up -d backend database kafka" -ForegroundColor Gray
+    Write-Host "   (Optional) start redis separately with: docker-compose up -d redis" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "💡 You can still create the test project, but API calls won't work until backend is started" -ForegroundColor Yellow
 }
@@ -85,12 +86,13 @@ try {
         Write-Host $dockerPs -ForegroundColor Gray
         
         # Check for specific MCPHub services
-        $mcpServices = @("backend", "database", "redis", "kafka")
+    # Redis is optional; do not require it by default
+    $mcpServices = @("backend", "database", "kafka")
         foreach ($service in $mcpServices) {
             if ($dockerPs -match $service) {
-                Write-Host "   ✅ $service: Running" -ForegroundColor Green
+                Write-Host "   ✅ ${service}: Running" -ForegroundColor Green
             } else {
-                Write-Host "   ❌ $service: Not running" -ForegroundColor Red
+                Write-Host "   ❌ ${service}: Not running" -ForegroundColor Red
             }
         }
     } else {
@@ -175,7 +177,8 @@ if ($backendRunning) {
     Write-Host "❌ Backend is not running" -ForegroundColor Red
     Write-Host ""
     Write-Host "📝 To start the backend:" -ForegroundColor Yellow
-    Write-Host "   docker-compose up -d backend database redis kafka" -ForegroundColor Gray
+    Write-Host "   docker-compose up -d backend database kafka" -ForegroundColor Gray
+    Write-Host "   (Optional) start redis separately with: docker-compose up -d redis" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "⏳ Wait for services to be ready, then start frontend:" -ForegroundColor Yellow
     Write-Host "   cd $TestDir" -ForegroundColor Gray

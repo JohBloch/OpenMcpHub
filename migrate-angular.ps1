@@ -226,7 +226,8 @@ Write-Host "  2. Update your API services to use the new FastAPI endpoints"
 Write-Host "  3. Test the integration:"
 Write-Host ""
 Write-Host "     # Start backend services:" -ForegroundColor Gray
-Write-Host "     docker-compose up -d backend database redis kafka" -ForegroundColor Gray
+Write-Host "     docker-compose up -d backend database kafka" -ForegroundColor Gray
+Write-Host "     (Optional) to start redis: docker-compose up -d redis" -ForegroundColor DarkGray
 Write-Host ""
 Write-Host "     # Start Angular frontend:" -ForegroundColor Gray
 Write-Host "     cd frontend" -ForegroundColor Gray

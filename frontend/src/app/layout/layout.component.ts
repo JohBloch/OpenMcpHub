@@ -6,12 +6,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatDividerModule } from '@angular/material/divider';
 import { AuthService, User } from '../core/auth/auth.service';
-import { ClientContextService } from '../core/services/client-context.service';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
-import { McpServerService } from '../core/services/mcp-server.service';
-import { McpServer } from '../core/models/mcp-server.types';
-import { Router } from '@angular/router';
 
 @Component({
   selector: 'app-layout',
@@ -22,34 +18,6 @@ import { Router } from '@angular/router';
       <header class="app-header">
         <nav class="nav">
           <a mat-button routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
-          <button mat-button [matMenuTriggerFor]="clientMenu">
-            <mat-icon>hub</mat-icon>
-            Client
-          </button>
-          <mat-menu #clientMenu="matMenu">
-            <button mat-menu-item routerLink="/client/console">
-              <mat-icon>terminal</mat-icon>
-              Console
-            </button>
-            <button mat-menu-item routerLink="/client/select">
-              <mat-icon>list</mat-icon>
-              Select (page)
-            </button>
-            <mat-divider></mat-divider>
-            <div class="menu-section">Servers</div>
-            <ng-container *ngIf="servers().length; else noServers">
-              <button mat-menu-item *ngFor="let s of servers()" (click)="pickServer(s)">
-                <mat-icon>dns</mat-icon>
-                <span>{{ s.name }}</span>
-              </button>
-            </ng-container>
-            <ng-template #noServers>
-              <button mat-menu-item disabled>
-                <mat-icon>info</mat-icon>
-                No servers yet
-              </button>
-            </ng-template>
-          </mat-menu>
           <ng-container *ngIf="isAdmin()">
             <button mat-button [matMenuTriggerFor]="adminMenu">
               <mat-icon>admin_panel_settings</mat-icon>
@@ -76,7 +44,6 @@ import { Router } from '@angular/router';
           <mat-icon inline>warning</mat-icon>
           Dev admin mock enabled
         </div>
-        <div class="selected" *ngIf="selectedName() as name">Selected: {{ name }}</div>
         <button mat-button color="primary" routerLink="/auth/login" *ngIf="!(auth.isLoggedIn$ | async)">
           <mat-icon>login</mat-icon>
           Login with Microsoft
@@ -100,15 +67,11 @@ import { Router } from '@angular/router';
 })
 export class LayoutComponent {
   protected auth = inject(AuthService);
-  private ctx = inject(ClientContextService);
   private http = inject(HttpClient);
-  private mcp = inject(McpServerService);
-  private router = inject(Router);
-  readonly selectedName = computed(() => this.ctx.selectedServer()?.name ?? null);
   private _isAdmin = signal(false);
   readonly isAdmin = computed(() => this._isAdmin());
   readonly devMockAdmin = environment.devMockAdmin;
-  readonly servers = signal<McpServer[]>([]);
+  
 
   constructor() {
     if (environment.devMockAdmin) {
@@ -125,16 +88,6 @@ export class LayoutComponent {
         next: (me) => this._isAdmin.set((me?.groups || []).includes('Administrators')),
         error: () => this._isAdmin.set(false)
       });
-      // Load servers for client quick-select menu
-      this.mcp.getServers().subscribe({
-        next: (list) => this.servers.set(list || []),
-        error: () => this.servers.set([])
-      });
     }
-  }
-  // Login is routed via the Login page now
-  pickServer(s: McpServer) {
-    this.ctx.setSelected(s);
-    this.router.navigate(['/client/console']);
   }
 }

@@ -52,7 +52,8 @@ docker compose up -d
 # Wait for services to be ready
 $services = @{
     "MariaDB Database" = 3306
-    # Redis is mapped to host port 6380 (container port 6379)
+    # Redis (optional) is mapped to host port 6380 (container port 6379) when used
+    # If you do not need Redis for caching or optional features you can skip starting it.
     "Redis Cache" = 6380
     "Kafka KRaft" = 9092
     "FastAPI Backend" = 8000

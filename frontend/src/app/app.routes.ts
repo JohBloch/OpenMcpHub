@@ -13,6 +13,7 @@ export const routes: Routes = [
         loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent),
         canActivate: [authGuard]
       },
+      
       {
         path: 'admin',
         canActivate: [authGuard, groupGuard('Administrators')],
@@ -32,21 +33,7 @@ export const routes: Routes = [
           { path: '', redirectTo: 'servers', pathMatch: 'full' }
         ]
       },
-      {
-        path: 'client',
-        canActivate: [authGuard],
-        children: [
-          {
-            path: 'select',
-            loadComponent: () => import('./features/client/client-select.component').then(m => m.ClientSelectComponent)
-          },
-          {
-            path: 'console',
-            loadComponent: () => import('./features/client/client-console.component').then(m => m.ClientConsoleComponent)
-          },
-          { path: '', redirectTo: 'select', pathMatch: 'full' }
-        ]
-      },
+      // ...existing code...
       {
         path: 'mcp-servers',
         canActivate: [authGuard],

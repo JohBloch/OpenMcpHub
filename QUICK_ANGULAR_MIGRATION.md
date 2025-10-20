@@ -57,7 +57,8 @@ git pull
 #### 4️⃣ **Test Integration (10 minutter)**
 ```powershell
 # Start backend services
-docker-compose up -d backend database redis kafka
+docker-compose up -d backend database kafka
+# (Optional) Start Redis separately if you enabled optional caching: docker-compose up -d redis
 
 # Test Angular frontend separat
 cd frontend

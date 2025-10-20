@@ -488,7 +488,8 @@ resource "azurerm_linux_web_app" "frontend" {
 ### Local Development Test
 ```powershell
 # Start backend
-docker-compose up -d backend database redis kafka
+docker-compose up -d backend database kafka
+# (Optional) start redis if you need it: docker-compose up -d redis
 
 # Start Angular frontend
 cd frontend

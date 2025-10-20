@@ -184,7 +184,8 @@ This is a test Angular project for testing integration with the MCPHub FastAPI b
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Backend services running: ``docker-compose up -d backend database redis kafka``
+- Backend services running: ``docker-compose up -d backend database kafka``
+    (Optional) start redis: ``docker-compose up -d redis``
 
 ### Start Development Server
 ``````bash
@@ -291,7 +292,8 @@ Write-Host ""
 Write-Host "🚀 To start testing:" -ForegroundColor Yellow
 Write-Host ""
 Write-Host "1️⃣ Start the backend services:" -ForegroundColor White
-Write-Host "   docker-compose up -d backend database redis kafka" -ForegroundColor Gray
+    Write-Host "   docker-compose up -d backend database kafka" -ForegroundColor Gray
+    Write-Host "   (Optional) docker-compose up -d redis" -ForegroundColor DarkGray
 Write-Host ""
 Write-Host "2️⃣ Navigate to test project:" -ForegroundColor White  
 Write-Host "   cd $TestDir" -ForegroundColor Gray

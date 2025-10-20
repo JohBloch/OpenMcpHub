@@ -16,7 +16,7 @@ docker-compose ps
 
 **Forventede services**:
 - ✅ `database` (MariaDB på port 3306)
-- ✅ `redis` (Redis på port 6379) 
+- ✅ `redis` (optional — Redis på port 6379)
 - ✅ `kafka` (KRaft mode på port 9092)
 - ✅ `backend` (FastAPI på port 8000)
 - ✅ `prometheus` (Metrics på port 9090)
@@ -253,7 +253,7 @@ docker exec -it kafka kafka-broker-api-versions --bootstrap-server localhost:909
 - [ ] Kafka KRaft connection works (no Zookeeper)
 - [ ] MCP server CRUD operations
 - [ ] Database connectivity
-- [ ] Redis caching
+- [ ] Redis caching (optional)
 - [ ] Metrics collection
 
 ### Frontend UI ✅

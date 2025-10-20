@@ -48,7 +48,8 @@ If you prefer more control, use individual scripts:
 ### Start Backend Services
 ```powershell
 # Start all required backend services
-docker-compose up -d backend database redis kafka
+docker-compose up -d backend database kafka
+# (Optional) start redis if you need it: docker-compose up -d redis
 ```
 
 ### Start Test Frontend

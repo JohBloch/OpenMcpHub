@@ -105,7 +105,8 @@ Write-Host "🎉 Test project created successfully!" -ForegroundColor Green
 Write-Host ""
 Write-Host "📝 Next steps:" -ForegroundColor Cyan
 Write-Host "  1. Navigate to the test project: cd $TestDir" -ForegroundColor Gray
-Write-Host "  2. Start the backend: docker-compose up -d backend database redis kafka" -ForegroundColor Gray
+    Write-Host "  2. Start the backend: docker-compose up -d backend database kafka" -ForegroundColor Gray
+    Write-Host "     (Optional) start redis if needed: docker-compose up -d redis" -ForegroundColor DarkGray
 Write-Host "  3. Start the test frontend: npm start" -ForegroundColor Gray
 Write-Host "  4. Open browser: http://localhost:4200" -ForegroundColor Gray
 Write-Host ""

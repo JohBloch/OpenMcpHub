@@ -105,7 +105,8 @@ Write-Host "🚀 Test project is ready!" -ForegroundColor Green
 Write-Host ""
 Write-Host "📝 To start testing:" -ForegroundColor Cyan
 Write-Host "  1. Start backend services:" -ForegroundColor Gray
-Write-Host "     docker-compose up -d backend database redis kafka" -ForegroundColor Gray
+    Write-Host "     docker-compose up -d backend database kafka" -ForegroundColor Gray
+    Write-Host "     (Optional) start redis separately: docker-compose up -d redis" -ForegroundColor DarkGray
 Write-Host ""
 Write-Host "  2. Start test frontend:" -ForegroundColor Gray
 Write-Host "     cd $TestDir" -ForegroundColor Gray

@@ -9,7 +9,8 @@ $tests = @()
 Write-Host "`n1️⃣ Testing Docker Services..." -ForegroundColor Yellow
 try {
     $containers = docker ps --format "table {{.Names}}\t{{.Status}}" | Select-String "Up"
-    $expectedServices = @("database", "redis", "kafka", "backend", "prometheus", "grafana")
+    # Redis is optional for the default setup; it's included here only if you enabled optional services.
+    $expectedServices = @("database", "kafka", "backend", "prometheus", "grafana")
     $runningServices = @()
     
     foreach ($line in $containers) {

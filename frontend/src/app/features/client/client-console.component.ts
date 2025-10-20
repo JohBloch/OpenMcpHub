@@ -49,7 +49,7 @@ import { McpServerService } from '../../core/services/mcp-server.service';
             <div class="ask-grid">
               <mat-form-field class="full">
                 <mat-label>Your question</mat-label>
-                <input matInput [(ngModel)]="askText" placeholder="Hvad er Oles email?" />
+                <input matInput [(ngModel)]="askText" placeholder="Ask a question" />
               </mat-form-field>
               <div class="actions">
                 <button mat-raised-button color="primary" (click)="ask(s)">
