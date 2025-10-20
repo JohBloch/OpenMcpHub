@@ -398,13 +398,9 @@ async def mcp_gateway(ws: WebSocket):
 
 @app.post("/api/v1/ask")
 async def ask_question(payload: Dict[str, Any]):
-    """Thin route that delegates to QaService for natural-language → DB lookups."""
-    from services.qa_service import QaService
-    svc = QaService()
-    result = svc.answer(payload or {})
-    if not result:
-        raise HTTPException(status_code=500, detail="Empty QA result")
-    return result
+    """Deprecated endpoint: this hub is now a passthrough and no built-in QA service is provided.
+    Returns 404 to indicate the endpoint is removed."""
+    raise HTTPException(status_code=404, detail="QA endpoint removed; OpenMcpHub is pass-through only")
 
 
 @app.post("/api/v1/qa/seed-contacts")

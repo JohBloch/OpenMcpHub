@@ -4,7 +4,7 @@ This small MCP server wraps your running OpenMcpHub FastAPI backend and exposes 
 
 Tools exposed
 - list_servers() → GET /api/v1/servers
-- ask(question, server_name?, limit?) → POST /api/v1/ask
+NOTE: The legacy QA endpoint `POST /api/v1/ask` has been removed from OpenMcpHub. OpenMcpHub is now a pass-through MCP hub. To perform QA-style queries, send requests directly to the target MCP server or wire an external QA microservice that uses the MCP protocol.
 - invoke(server_id, action, args?) → POST /api/v1/mcp/{server_id}/invoke
 - seed_contacts(server_name, rows?) → POST /api/v1/qa/seed-contacts
 

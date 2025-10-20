@@ -59,6 +59,8 @@ If you prefer API keys over user tokens, provide them via a request header rathe
 
 Migration note: older clients that used `?api_key=` should be migrated to set the `X-Api-Key` header. Query-string API keys are no longer recommended and may be rejected by default in newer releases.
 
+Note: the built-in QA HTTP endpoint POST /api/v1/ask has been removed — OpenMcpHub now acts as a pass-through MCP hub/gateway only. Clients should communicate with registered MCP servers via the WebSocket gateway at `/api/v1/mcp/gateway` or use the per-server endpoints exposed by those servers. If your tooling previously relied on `/api/v1/ask`, update it to call the downstream MCP server directly or use an external QA service.
+
 ## LM Studio
 
 When generating LM Studio config with `/api/v1/clients/lmstudio/mcp-config`, the response now includes a hub entry so LM Studio can optionally connect to the hub itself. If you want LM Studio to connect to a specific server through the hub, use the per-server `?server_id=` URL pattern.
