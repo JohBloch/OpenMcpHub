@@ -8,7 +8,7 @@ pymysql==1.1.0
 sqlmodel==0.0.21
 
 # Environment and config
-python-dotenv==1.0.0
+python-dotenv==1.2.1
 pydantic==2.5.0
 
 # HTTP client
